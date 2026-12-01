@@ -1,0 +1,14 @@
+name: benchfiles
+version: '1.0.0'
+config-version: 2
+profile: default
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+models:
+  benchfiles:
+    +materialized: table
+    +meta:
+      owner: "bench"
+      criticality: "SECONDARY"
