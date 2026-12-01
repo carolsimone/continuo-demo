@@ -1,7 +1,7 @@
 {#
     The candidate schema when continuo sets DBT_TARGET_SCHEMA (the release
     check's legs), the default schema otherwise (production runs). The same
-    macro every continuo-demo service carries.
+    macro every continuo-demo project carries.
 #}
 {% macro generate_schema_name(custom_schema_name, node) -%}
     {%- set override = env_var('DBT_TARGET_SCHEMA', '') -%}
