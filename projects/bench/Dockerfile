@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+# The same dbt pins as every other continuo-demo service, so the benchmark's
+# tasks run the dbt the dev install's real projects run.
+RUN pip install --no-cache-dir "dbt-core==1.12.0b1" "dbt-postgres==1.10.0" "dbt-adapters==1.24.5" "dbt-common==1.39.0"
+
+WORKDIR /project
+
+COPY dbt_project.yml profiles.yml ./
+COPY macros/ ./macros/
+COPY models/ ./models/
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+ENTRYPOINT ["/entrypoint.sh"]
