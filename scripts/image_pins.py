@@ -8,7 +8,8 @@ Subcommands, each taking a project directory:
   check-installed  read `uv tool list` from stdin and succeed when it lists the
                    continuo-python-runtime version <dir>/Dockerfile names.
   check-dbt        succeed when <dir>/Dockerfile (and <dir>/Dockerfile.local, when
-                   present) pin every dbt package with ==, to the same versions.
+                   present) pin every dbt package with ==, to the same versions,
+                   and each names its user by number, a number other than 0.
   dbt-requirements print one name==version line for each dbt package
                    <dir>/Dockerfile pins, in the order of DBT_PACKAGES (stdout
                    carries only those lines), the list to install into a
@@ -119,6 +120,33 @@ def dbt_pins(dockerfile_text: str) -> Dict[str, str]:
     return pins
 
 
+def user_problem(dockerfile_text: str) -> Optional[str]:
+    """Why the image's user stops continuo from running it, or None when the user is a number other than 0.
+
+    continuo runs every Job under Kubernetes' Restricted settings, whose runAsNonRoot starts an image
+    only when its user is a number other than 0: a name cannot be checked, and no USER means root. The
+    user is the last USER instruction after the last FROM; a group after the colon is not checked.
+    """
+    user: Optional[str] = None
+    for instruction in _instructions(dockerfile_text):
+        words = instruction.split()
+        if not words:
+            continue
+        keyword = words[0].upper()
+        if keyword == "FROM":
+            user = None
+        elif keyword == "USER":
+            user = words[1] if len(words) > 1 else ""
+    if user is None:
+        return "names no USER, so the image runs as root: add USER 1000:1000 (a number other than 0)"
+    uid = user.split(":", 1)[0]
+    if not uid.isascii() or not uid.isdigit():
+        return f'names its user "{uid}" by name, so Kubernetes cannot check it is not root: name it by number (USER 1000:1000)'
+    if int(uid) == 0:
+        return f"runs as root (USER {user}): name a user by number, a number other than 0 (USER 1000:1000)"
+    return None
+
+
 def dbt_requirements(dockerfile_text: str) -> List[str]:
     """The `name==version` requirement of each dbt package the dbt `RUN pip install` instruction pins.
 
@@ -144,6 +172,9 @@ def _dbt_project_report(project_dir: Union[pathlib.Path, str]) -> Tuple[List[str
     problems: List[str] = []
     pins_by_path: Dict[str, Dict[str, str]] = {}
     for path, file_text in files:
+        problem = user_problem(file_text)
+        if problem is not None:
+            problems.append(f"{path}: {problem}")
         try:
             pins = dbt_pins(file_text)
         except PinError as err:
@@ -163,7 +194,7 @@ def _dbt_project_report(project_dir: Union[pathlib.Path, str]) -> Tuple[List[str
 
 
 def check_dbt_project(project_dir: Union[pathlib.Path, str]) -> List[str]:
-    """The problems of <dir>/Dockerfile and, when present, <dir>/Dockerfile.local; empty when the project passes."""
+    """The pin and user problems of <dir>/Dockerfile and, when present, <dir>/Dockerfile.local; empty when the project passes."""
     return _dbt_project_report(project_dir)[0]
 
 
@@ -254,7 +285,7 @@ def main(
     for name, help_text in (
         ("runtime-version", "print the continuo-python-runtime version the FROM line names"),
         ("check-installed", "check the installed continuo-python-runtime (uv tool list on stdin) against the FROM line"),
-        ("check-dbt", "check that the Dockerfiles pin every dbt package with == to the same versions"),
+        ("check-dbt", "check that the Dockerfiles pin every dbt package with == to the same versions and name a numeric user"),
         ("dbt-requirements", "print the name==version requirement of each dbt package the Dockerfile pins"),
     ):
         command = commands.add_parser(name, help=help_text, description=help_text)

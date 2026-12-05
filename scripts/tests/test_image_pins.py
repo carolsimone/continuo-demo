@@ -105,8 +105,9 @@ _DBT = (
     "FROM python:3.12-slim\n"
     'RUN pip install --no-cache-dir "dbt-core==1.12.0b1" "dbt-postgres==1.10.0" '
     '"dbt-adapters==1.24.5" "dbt-common==1.39.0"\n'
+    "USER 1000:1000\n"
 )
-_DBT_TODAY = 'FROM python:3.12-slim\nRUN pip install --no-cache-dir "dbt-core==1.12.0b1" "dbt-postgres==1.10.0"\n'
+_DBT_TODAY = 'FROM python:3.12-slim\nUSER 1000:1000\nRUN pip install --no-cache-dir "dbt-core==1.12.0b1" "dbt-postgres==1.10.0"\n'
 _PINS = {"dbt-core": "1.12.0b1", "dbt-postgres": "1.10.0", "dbt-adapters": "1.24.5", "dbt-common": "1.39.0"}
 
 
@@ -152,6 +153,51 @@ class DbtPinsTest(unittest.TestCase):
             image_pins.dbt_pins("FROM python:3.12-slim\nRUN pip install --no-cache-dir pyyaml==6.0.3\n")
 
 
+_NO_USER = "names no USER, so the image runs as root: add USER 1000:1000 (a number other than 0)"
+
+
+class UserProblemTest(unittest.TestCase):
+    def test_a_user_named_by_a_number_other_than_0_passes(self):
+        for user in ("1000", "1000:1000", "65532:65532", "1000:dbt", "10"):
+            with self.subTest(user=user):
+                self.assertIsNone(image_pins.user_problem(f"FROM python:3.12-slim\nUSER {user}\n"))
+
+    def test_an_image_with_no_user_runs_as_root(self):
+        self.assertEqual(image_pins.user_problem("FROM python:3.12-slim\nRUN true\n"), _NO_USER)
+
+    def test_a_user_named_by_name_cannot_be_checked(self):
+        for user, uid in (("dbt", "dbt"), ("dbt:dbt", "dbt"), ("${UID}", "${UID}"), ("１０００", "１０００")):
+            with self.subTest(user=user):
+                self.assertEqual(
+                    image_pins.user_problem(f"FROM python:3.12-slim\nUSER {user}\n"),
+                    f'names its user "{uid}" by name, so Kubernetes cannot check it is not root: '
+                    "name it by number (USER 1000:1000)",
+                )
+
+    def test_user_0_runs_as_root(self):
+        for user in ("0", "0:0", "00", "0:1000"):
+            with self.subTest(user=user):
+                self.assertEqual(
+                    image_pins.user_problem(f"FROM python:3.12-slim\nUSER {user}\n"),
+                    f"runs as root (USER {user}): name a user by number, a number other than 0 (USER 1000:1000)",
+                )
+
+    def test_the_last_user_wins(self):
+        self.assertIsNone(image_pins.user_problem("FROM python:3.12-slim\nUSER 0\nRUN pip install x\nUSER 1000\n"))
+        self.assertIn("runs as root", image_pins.user_problem("FROM python:3.12-slim\nUSER 1000\nUSER 0\n"))
+
+    def test_only_the_last_stage_counts(self):
+        # A builder stage's user is not the image's user: the final FROM starts again from root.
+        text = "FROM python:3.12-slim AS build\nUSER 1000\nFROM python:3.12-slim\nCOPY --from=build /a /a\n"
+        self.assertEqual(image_pins.user_problem(text), _NO_USER)
+
+    def test_reads_a_lowercase_keyword_and_crlf(self):
+        self.assertIsNone(image_pins.user_problem("from python:3.12-slim\r\nuser 1000:1000\r\n"))
+
+    def test_a_comment_that_names_a_user_is_not_a_user(self):
+        self.assertEqual(image_pins.user_problem("FROM python:3.12-slim\n# USER 1000\n"), _NO_USER)
+
+
 class CheckDbtProjectTest(unittest.TestCase):
     def test_a_project_whose_dockerfiles_pin_the_same_versions_passes(self):
         self.assertEqual(image_pins.check_dbt_project(_project_dir(Dockerfile=_DBT, Dockerfile_local=_DBT)), [])
@@ -179,6 +225,18 @@ class CheckDbtProjectTest(unittest.TestCase):
     def test_a_project_without_a_dockerfile_fails(self):
         project = _project_dir(Dockerfile_local=_DBT)
         self.assertEqual(image_pins.check_dbt_project(project), [f"{project}/Dockerfile: no such file"])
+
+    def test_reports_each_dockerfile_whose_image_runs_as_root(self):
+        root = _DBT.replace("USER 1000:1000\n", "")
+        project = _project_dir(Dockerfile=root, Dockerfile_local=root.replace("python:3.12-slim\n", "python:3.12-slim\nUSER dbt\n"))
+        self.assertEqual(
+            image_pins.check_dbt_project(project),
+            [
+                f"{project}/Dockerfile: {_NO_USER}",
+                f'{project}/Dockerfile.local: names its user "dbt" by name, so Kubernetes cannot check it is not root: '
+                "name it by number (USER 1000:1000)",
+            ],
+        )
 
     def test_check_dbt_logs_the_pins_and_passes(self):
         project = _project_dir(Dockerfile=_DBT)
