@@ -312,3 +312,17 @@ class DbtRequirementsCommandTest(unittest.TestCase):
             code = image_pins.main(["dbt-requirements", str(project)], stdout=out)
         self.assertEqual((code, out.getvalue()), (1, ""))
         self.assertEqual(logs.output, [f"ERROR:image_pins:{project}/Dockerfile: no such file"])
+
+
+_REPO = pathlib.Path(__file__).resolve().parents[2]
+
+
+class EveryDbtProjectOfTheRepositoryTest(unittest.TestCase):
+    """ci.yml checks only the project a pull request changes; this checks every dbt project at once."""
+
+    def test_every_dbt_project_passes_check_dbt(self):
+        projects = sorted(path.parent for path in (_REPO / "projects").glob("*/dbt_project.yml"))
+        self.assertTrue(projects, "no dbt project under projects/")
+        for project in projects:
+            with self.subTest(project=project.name):
+                self.assertEqual(image_pins.check_dbt_project(project), [])
