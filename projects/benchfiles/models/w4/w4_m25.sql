@@ -1,3 +1,3 @@
 {{ config(tags=['bench_w4']) }}
--- revision 4
+-- revision 5
 select * from {{ ref('w4_m24') }}
