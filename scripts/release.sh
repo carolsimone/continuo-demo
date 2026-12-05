@@ -18,7 +18,7 @@
 # CI (GitHub Actions)".
 #
 # continuo models a release as a SINGLE changed project: POST /releases takes
-# one {project, image_tag} and continuo reconstructs the full manifest set from
+# one {project, image_tag, image_digest} and continuo reconstructs the full manifest set from
 # the production pointers. continuo runs dbt compile internally to
 # produce the manifest; the caller never touches S3 for a dbt release. The
 # canonical key <project>/<release_id>/manifest.json is derived by continuo — so
@@ -60,6 +60,16 @@
 #                      pullable registry ref, since continuo runs that verbatim.
 #                      The ontology has no image: its release passes the short
 #                      sha of the commit.
+#   IMAGE_DIGEST     — for a dbt or Python release, the digest the registry
+#                      reported for the image just pushed: "sha256:" and 64
+#                      lowercase hex digits (docker buildx build --push
+#                      --metadata-file writes it as containerimage.digest). It is
+#                      sent as "image_digest", and continuo then runs every Job
+#                      of the release by that digest, so a tag pushed again
+#                      cannot change what runs. A dbt or Python release without
+#                      one, or with a value of any other form, is refused before
+#                      the first request. The ontology has no image, so its
+#                      release must leave IMAGE_DIGEST unset.
 #
 # Optional:
 #   CONTINUO_TOKEN   — bearer token to use instead of the GitHub Actions OIDC
@@ -117,6 +127,7 @@ set -euo pipefail
 : "${PROJECT:?PROJECT must be set}"
 : "${IMAGE_TAG:?IMAGE_TAG must be set}"
 CONTINUO_TOKEN="${CONTINUO_TOKEN:-}"
+IMAGE_DIGEST="${IMAGE_DIGEST:-}"
 KIND="${KIND:-}"
 case "$KIND" in
   ""|dbt|python|ontology) ;;
@@ -168,6 +179,21 @@ esac
 RELEASE_ID_RE='^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
 if ! [[ $RELEASE_ID =~ $RELEASE_ID_RE ]]; then
   echo "ERROR: RELEASE_ID must match ${RELEASE_ID_RE}" >&2
+  exit 1
+fi
+
+# A whole-string match, like RELEASE_ID's.
+IMAGE_DIGEST_RE='^sha256:[0-9a-f]{64}$'
+if [ "$KIND" = "ontology" ]; then
+  if [ -n "$IMAGE_DIGEST" ]; then
+    echo "ERROR: the ontology has no image: leave IMAGE_DIGEST unset" >&2
+    exit 1
+  fi
+elif [ -z "$IMAGE_DIGEST" ]; then
+  echo "ERROR: IMAGE_DIGEST must be set to the digest of the pushed image (sha256: and 64 lowercase hex digits)" >&2
+  exit 1
+elif ! [[ $IMAGE_DIGEST =~ $IMAGE_DIGEST_RE ]]; then
+  echo "ERROR: IMAGE_DIGEST must match ${IMAGE_DIGEST_RE}" >&2
   exit 1
 fi
 
@@ -394,7 +420,7 @@ api_fail() {
   fi
 }
 
-echo "Driving release ${RELEASE_ID} (project=${PROJECT}, kind=${KIND:-dbt}, image_tag=${IMAGE_TAG}) against ${BASE_URL}"
+echo "Driving release ${RELEASE_ID} (project=${PROJECT}, kind=${KIND:-dbt}, image_tag=${IMAGE_TAG}, image_digest=${IMAGE_DIGEST:-none}) against ${BASE_URL}"
 
 # Bootstrap decision, three paths:
 #   - no live release: GET /api/v1/live-release returns live_release_id=""
@@ -423,12 +449,15 @@ BODY="$(jq -n \
   --arg release_id "$RELEASE_ID" \
   --arg project "$PROJECT" \
   --arg image_tag "$IMAGE_TAG" \
+  --arg image_digest "$IMAGE_DIGEST" \
   --argjson bootstrap "$BOOTSTRAP" \
   --argjson rebaseline "$REBASELINE" \
   --arg kind "$KIND" \
   --arg repo "$REPO" \
   --arg commit_sha "$COMMIT_SHA" \
-  '{release_id: $release_id, project: $project, image_tag: $image_tag, bootstrap: $bootstrap}
+  '{release_id: $release_id, project: $project, image_tag: $image_tag}
+   + (if $image_digest != "" then {image_digest: $image_digest} else {} end)
+   + {bootstrap: $bootstrap}
    + (if $rebaseline then {rebaseline: true} else {} end)
    + (if ($kind == "python" or $kind == "ontology") then {kind: $kind} else {} end)
    + (if $repo != "" then {repo: $repo} else {} end)

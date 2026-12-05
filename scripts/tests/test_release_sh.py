@@ -20,6 +20,9 @@ import urllib.parse
 
 _SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "release.sh"
 
+# The digest a registry reports for a pushed image: sha256 and 64 lowercase hex digits.
+_DIGEST = "sha256:" + "0123456789abcdef" * 4
+
 _PROMOTED = {
     "release_id": "rel-1",
     "project": "proj",
@@ -133,6 +136,7 @@ def _run_release_at(url, extra_env=None, drop_env=()):
         RELEASE_ID="rel-1",
         PROJECT="proj",
         IMAGE_TAG="abc1234",
+        IMAGE_DIGEST=_DIGEST,
         POLL_INTERVAL="0",
         RETRY_DELAY="0",
         RATE_LIMIT_DELAY="0",
@@ -176,6 +180,7 @@ class ReleaseShTest(unittest.TestCase):
                 "release_id": "rel-1",
                 "project": "proj",
                 "image_tag": "abc1234",
+                "image_digest": _DIGEST,
                 "bootstrap": False,
                 "repo": "carolsimone/continuo-demo",
                 "commit_sha": "0123456789abcdef",
@@ -198,18 +203,61 @@ class ReleaseShTest(unittest.TestCase):
 
     def test_ontology_kind_adds_kind_to_the_body(self):
         with _Stub() as stub:
-            result = _run_release(stub, {"KIND": "ontology", "PROJECT": "ontology"})
+            result = _run_release(
+                stub, {"KIND": "ontology", "PROJECT": "ontology"}, drop_env=("IMAGE_DIGEST",)
+            )
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         body = json.loads(stub.posts()[0][3])
         self.assertEqual((body["kind"], body["project"]), ("ontology", "ontology"))
+        # The ontology is a file, not an image, so its release names no digest.
+        self.assertNotIn("image_digest", body)
 
     def test_python_kind_adds_kind_to_the_body(self):
         with _Stub() as stub:
             result = _run_release(stub, {"KIND": "python"})
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertEqual(json.loads(stub.posts()[0][3])["kind"], "python")
+        body = json.loads(stub.posts()[0][3])
+        self.assertEqual((body["kind"], body["image_digest"]), ("python", _DIGEST))
+
+    def test_a_project_release_without_a_digest_is_refused_locally(self):
+        for kind in ("", "dbt", "python"):
+            for env, drop in (({}, ("IMAGE_DIGEST",)), ({"IMAGE_DIGEST": ""}, ())):
+                with self.subTest(kind=kind, env=env), _Stub() as stub:
+                    result = _run_release(stub, {"KIND": kind, **env}, drop_env=drop)
+
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(
+                        "IMAGE_DIGEST must be set to the digest of the pushed image", result.stderr
+                    )
+                    self.assertEqual(stub.requests, [])
+
+    def test_a_malformed_digest_is_refused_locally(self):
+        bad = [
+            "img:1",
+            "sha256:abc",
+            "sha256:" + "0123456789ABCDEF" * 4,
+            "sha512:" + "0123456789abcdef" * 8,
+            _DIGEST + "0",
+            _DIGEST + "\n",
+            " " + _DIGEST,
+        ]
+        for value in bad:
+            with self.subTest(digest=value), _Stub() as stub:
+                result = _run_release(stub, {"IMAGE_DIGEST": value})
+
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("IMAGE_DIGEST must match ^sha256:[0-9a-f]{64}$", result.stderr)
+                self.assertEqual(stub.requests, [])
+
+    def test_an_ontology_release_with_a_digest_is_refused_locally(self):
+        with _Stub() as stub:
+            result = _run_release(stub, {"KIND": "ontology", "PROJECT": "ontology"})
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the ontology has no image: leave IMAGE_DIGEST unset", result.stderr)
+        self.assertEqual(stub.requests, [])
 
     def test_an_unknown_kind_stops_the_script(self):
         # The old kind name is refused: continuo reads a Python project as the kind `python`.
@@ -259,6 +307,7 @@ class ReleaseShTest(unittest.TestCase):
                 "release_id": "rel-1",
                 "project": "proj",
                 "image_tag": "abc1234",
+                "image_digest": _DIGEST,
                 "bootstrap": True,
                 "rebaseline": True,
                 "repo": "carolsimone/continuo-demo",
