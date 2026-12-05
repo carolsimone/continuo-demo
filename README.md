@@ -60,11 +60,12 @@ The body then carries `"bootstrap": true, "rebaseline": true`. A rebaseline is a
 projects/        # one directory per project.
                  #   dbt project: dbt_project.yml, profiles.yml (schema: analytics),
                  #     macros/ (generate_schema_name), models/, seeds/, Dockerfile
-                 #     (plain dbt, every dbt package pinned)
+                 #     (plain dbt, every dbt package pinned, USER 1000:1000: continuo
+                 #     starts only an image whose user is a number other than 0)
                  #   Python project: contracts/<table>.odcs.yaml, scripts/*.py, Dockerfile
                  #     (FROM ghcr.io/carolsimone/continuo-python-runtime-<engine>:v<version>)
 scripts/         # repo CD/utility tooling: release.sh, image_pins.py (reads the runtime
-                 #   version and checks the dbt pins of a project Dockerfile),
+                 #   version and checks the dbt pins and the user of a project Dockerfile),
                  #   gen_users.py, gen_transactions.py,
                  #   gen_fx_rates_eur.py, gen_marketing_spend.py, gen_operational_costs.py
                  #   Seed generators are ordered: gen_users -> {gen_marketing_spend,
@@ -120,7 +121,7 @@ shellcheck scripts/release.sh
 # this repository uses and the seed generators:
 uvx pytest==9.1.1 scripts/tests
 
-# A dbt project: check that its Dockerfile pins every dbt package.
+# A dbt project: check that its Dockerfile pins every dbt package and names its user by number.
 python3 scripts/image_pins.py check-dbt projects/core
 
 # A dbt project: continuo's lite check, the dbt-lite-check job of ci.yml. dbt runs from a
