@@ -135,9 +135,10 @@ jobs:
           fi
 
           # continuo models a release as a SINGLE changed project: POST /releases
-          # takes one {project, image_tag} and continuo reconstructs the
-          # rest of the set from the production pointers. So we diff this
-          # push and require exactly one projects/<project>/ to have changed.
+          # takes one {project, image_tag, image_digest} and continuo
+          # reconstructs the rest of the set from the production pointers. So
+          # we diff this push and require exactly one projects/<project>/ to
+          # have changed.
           BEFORE="${{ github.event.before }}"
           if [ -z "$BEFORE" ] \
              || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
@@ -332,6 +333,9 @@ jobs:
       # elsewhere: an arm64 node rejects an amd64-only manifest list outright
       # ("no matching manifest for linux/arm64"). Apple Silicon laptops running a
       # local kind cluster are the common case that hits this.
+      #
+      # The metadata file records what the push wrote to the registry; the next
+      # step reads the image's digest from it.
       - name: Build and push the changed project image
         if: needs.detect.outputs.skip_release != 'true'
         run: |
@@ -339,11 +343,29 @@ jobs:
           docker buildx build \
             --push \
             --platform linux/amd64,linux/arm64 \
+            --metadata-file "${RUNNER_TEMP}/image-metadata.json" \
             -t "${DOCKERHUB_USERNAME}/${project}:${{ needs.detect.outputs.tag }}" \
             -t "${DOCKERHUB_USERNAME}/${project}:latest" \
             --cache-from "type=gha,scope=${project}" \
             --cache-to "type=gha,mode=max,scope=${project}" \
             "projects/${project}"
+
+      # The release names the image by this digest as well as by its tag, and
+      # continuo runs every Job of the release by the digest, so a tag pushed
+      # again later cannot change what runs. For a two-platform push,
+      # containerimage.digest is the digest of the image index, which names the
+      # image on both platforms. A build that reported no digest stops the
+      # release here; release.sh checks the digest's form.
+      - name: Read the pushed image's digest
+        id: image
+        if: needs.detect.outputs.skip_release != 'true'
+        run: |
+          digest="$(jq -r '."containerimage.digest" // empty' "${RUNNER_TEMP}/image-metadata.json")"
+          if [ -z "${digest}" ]; then
+            echo "::error::the image build reported no image digest in ${RUNNER_TEMP}/image-metadata.json"
+            exit 1
+          fi
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
       # continuo runs a Python project's image_tag verbatim — nothing is composed
       # on its side the way the bare short sha is for a dbt release — so this
@@ -397,6 +419,8 @@ jobs:
           # itself; python carries the full ref composed above, since
           # continuo runs a python image_tag verbatim.
           IMAGE_TAG: ${{ needs.detect.outputs.kind == 'python' && env.PYTHON_IMAGE_TAG || needs.detect.outputs.image_tag }}
+          # The digest of the image the build step pushed, for both kinds.
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
           KIND: ${{ needs.detect.outputs.kind }}
           REPO: ${{ github.repository }}
           COMMIT_SHA: ${{ github.sha }}

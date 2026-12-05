@@ -488,6 +488,64 @@ _RELEASE_JOB = "release"
 _ONTOLOGY_JOB = "release-ontology"
 
 
+_READ_DIGEST = "Read the pushed image's digest"
+_PUSHED_DIGEST = "sha256:" + "0123456789abcdef" * 4
+
+
+def _run_read_digest(metadata):
+    """Run the digest step's shell with `metadata` (a str, or None for no file) as the build's
+    metadata file; return (exit status, its outputs, its output text)."""
+    step = _step(_RELEASE, _READ_DIGEST)
+    script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+    with tempfile.TemporaryDirectory() as tmp:
+        if metadata is not None:
+            (pathlib.Path(tmp) / "image-metadata.json").write_text(metadata)
+        env = {"PATH": os.environ["PATH"], "RUNNER_TEMP": tmp}
+        return _run_step(tmp, tmp, env, script, {})
+
+
+class ImageDigestTest(unittest.TestCase):
+    def test_the_build_writes_its_metadata_file(self):
+        self.assertIn('            --metadata-file "${RUNNER_TEMP}/image-metadata.json" \\\n', _step(_RELEASE, _BUILD))
+
+    def test_the_digest_step_outputs_the_digest_of_the_pushed_image(self):
+        # The shape docker buildx writes for a two-platform push: containerimage.digest is the
+        # digest of the image index, which names the image on both platforms.
+        metadata = (
+            '{"buildx.build.ref": "builder/builder0/abc",'
+            ' "containerimage.descriptor": {"mediaType": "application/vnd.oci.image.index.v1+json",'
+            f' "digest": "{_PUSHED_DIGEST}", "size": 856}},'
+            f' "containerimage.digest": "{_PUSHED_DIGEST}",'
+            ' "image.name": "docker.io/u/core:abc1234,docker.io/u/core:latest"}'
+        )
+        status, outputs, text = _run_read_digest(metadata)
+
+        self.assertEqual(status, 0, text)
+        self.assertEqual(outputs, {"digest": _PUSHED_DIGEST})
+
+    def test_the_digest_step_fails_when_the_build_reported_no_digest(self):
+        for metadata in ('{"image.name": "docker.io/u/core:abc1234"}', '{"containerimage.digest": ""}', None):
+            with self.subTest(metadata=metadata):
+                status, outputs, text = _run_read_digest(metadata)
+
+                self.assertNotEqual(status, 0, text)
+                self.assertNotIn("digest", outputs)
+
+    def test_the_digest_step_runs_for_every_project_release_between_the_build_and_the_post(self):
+        step = _step(_RELEASE, _READ_DIGEST)
+        self.assertIn("\n        id: image\n", step)
+        self.assertIn("\n        if: needs.detect.outputs.skip_release != 'true'\n", step)
+        self.assertLess(_position(_RELEASE, _BUILD), _position(_RELEASE, _READ_DIGEST))
+        self.assertLess(_position(_RELEASE, _READ_DIGEST), _position(_RELEASE, _POST))
+
+    def test_the_post_sends_the_digest_of_the_pushed_image(self):
+        self.assertIn("          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}\n", _step(_RELEASE, _POST))
+
+    def test_the_ontology_release_sends_no_digest(self):
+        # The ontology is a file, not an image.
+        self.assertNotIn("IMAGE_DIGEST", _job_text(_RELEASE, _ONTOLOGY_JOB))
+
+
 def _detect_script(event_name, before):
     """The shell of the detect step, with the GitHub expressions it holds replaced by their values.
 
