@@ -26,4 +26,10 @@ COPY tests/ ./tests/
 COPY entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
+# continuo runs every Job under Kubernetes' Restricted settings, which start
+# only an image whose user is named by number and is not root. The project
+# files stay root-owned: dbt only reads them, and in a Job pod it writes its
+# target and logs into the scratch folders the pod gives it.
+USER 1000:1000
+
 ENTRYPOINT ["/entrypoint.sh"]
