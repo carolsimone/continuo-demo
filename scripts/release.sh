@@ -18,9 +18,9 @@
 # CI (GitHub Actions)".
 #
 # continuo models a release as a SINGLE changed project: POST /releases takes
-# one {project, image_tag, image_digest} and continuo reconstructs the full manifest set from
-# the production pointers. continuo runs dbt compile internally to
-# produce the manifest; the caller never touches S3 for a dbt release. The
+# one {project, image_tag, image_digest} and continuo reconstructs the full
+# manifest set from the production pointers. continuo runs dbt compile
+# internally to produce the manifest; the caller never touches S3 for a dbt release. The
 # canonical key <project>/<release_id>/manifest.json is derived by continuo — so
 # it is not sent in the body.
 #
@@ -69,7 +69,8 @@
 #                      cannot change what runs. A dbt or Python release without
 #                      one, or with a value of any other form, is refused before
 #                      the first request. The ontology has no image, so its
-#                      release must leave IMAGE_DIGEST unset.
+#                      release must leave IMAGE_DIGEST unset. A continuo older
+#                      than image digests answers 400.
 #
 # Optional:
 #   CONTINUO_TOKEN   — bearer token to use instead of the GitHub Actions OIDC
@@ -117,8 +118,9 @@
 # token request, and HTTP 429, 502, 503 and 504. Any other curl error, and any
 # other HTTP status, ends the run at once.
 #
-# Exit status: 0 when the release is promoted; 1 on a rejected or superseded
-# release, an API error, or a poll timeout; 2 on an unknown KIND.
+# Exit status: 0 when the release is promoted; 1 on an input refused before the
+# first request, a rejected or superseded release, an API error, or a poll
+# timeout; 2 on an unknown KIND.
 
 set -euo pipefail
 
@@ -418,6 +420,9 @@ api_fail() {
   if [ "$HTTP_STATUS" = "400" ] && [ "$REBASELINE" = "true" ] && [[ $error == *rebaseline* ]]; then
     echo "This continuo does not accept rebaseline: upgrade continuo to the release that adds rebaseline releases, then run this release again." >&2
   fi
+  if [ "$HTTP_STATUS" = "400" ] && [[ $error == "unknown field"*image_digest* ]]; then
+    echo "This continuo does not accept image_digest: upgrade continuo to the release that adds image digests, then run this release again." >&2
+  fi
 }
 
 echo "Driving release ${RELEASE_ID} (project=${PROJECT}, kind=${KIND:-dbt}, image_tag=${IMAGE_TAG}, image_digest=${IMAGE_DIGEST:-none}) against ${BASE_URL}"
@@ -455,9 +460,8 @@ BODY="$(jq -n \
   --arg kind "$KIND" \
   --arg repo "$REPO" \
   --arg commit_sha "$COMMIT_SHA" \
-  '{release_id: $release_id, project: $project, image_tag: $image_tag}
+  '{release_id: $release_id, project: $project, image_tag: $image_tag, bootstrap: $bootstrap}
    + (if $image_digest != "" then {image_digest: $image_digest} else {} end)
-   + {bootstrap: $bootstrap}
    + (if $rebaseline then {rebaseline: true} else {} end)
    + (if ($kind == "python" or $kind == "ontology") then {kind: $kind} else {} end)
    + (if $repo != "" then {repo: $repo} else {} end)

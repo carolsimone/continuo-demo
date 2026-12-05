@@ -355,6 +355,20 @@ class ReleaseShTest(unittest.TestCase):
         self.assertEqual(len(stub.posts()), 1)
         self.assertFalse([r for r in stub.requests if r[1].startswith("/api/v1/releases/")])
 
+    def test_a_continuo_without_image_digests_explains_the_upgrade(self):
+        refused = {"error": "unknown field(s): image_digest", "code": "bad_request"}
+        with _Stub(post=(400, refused)) as stub:
+            result = _run_release(stub)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("unknown field(s): image_digest", result.stderr)
+        self.assertIn(
+            "This continuo does not accept image_digest: upgrade continuo to the release that adds "
+            "image digests, then run this release again.",
+            result.stderr,
+        )
+        self.assertFalse([r for r in stub.requests if r[1].startswith("/api/v1/releases/")])
+
     def test_failed_live_release_read_does_not_bootstrap(self):
         error = {"error": "token rejected", "code": "invalid_token"}
         with _Stub(live_release=(401, error)) as stub:

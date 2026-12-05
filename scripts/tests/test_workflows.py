@@ -541,9 +541,9 @@ class ImageDigestTest(unittest.TestCase):
     def test_the_post_sends_the_digest_of_the_pushed_image(self):
         self.assertIn("          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}\n", _step(_RELEASE, _POST))
 
-    def test_only_the_project_release_sends_a_digest(self):
-        # The ontology job's POST has no image, so it sets no IMAGE_DIGEST.
-        self.assertEqual(_RELEASE.count("IMAGE_DIGEST:"), 1)
+    def test_the_ontology_release_sends_no_digest(self):
+        # The ontology is a file, not an image.
+        self.assertNotIn("IMAGE_DIGEST", _job_text(_RELEASE, _ONTOLOGY_JOB))
 
 
 def _detect_script(event_name, before):

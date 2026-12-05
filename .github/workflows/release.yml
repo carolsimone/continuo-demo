@@ -135,9 +135,10 @@ jobs:
           fi
 
           # continuo models a release as a SINGLE changed project: POST /releases
-          # takes one {project, image_tag, image_digest} and continuo reconstructs the
-          # rest of the set from the production pointers. So we diff this
-          # push and require exactly one projects/<project>/ to have changed.
+          # takes one {project, image_tag, image_digest} and continuo
+          # reconstructs the rest of the set from the production pointers. So
+          # we diff this push and require exactly one projects/<project>/ to
+          # have changed.
           BEFORE="${{ github.event.before }}"
           if [ -z "$BEFORE" ] \
              || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
