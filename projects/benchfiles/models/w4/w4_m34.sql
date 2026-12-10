@@ -1,5 +1,5 @@
 {{ config(tags=['bench_w4']) }}
--- revision 6
+-- revision 7
 select
   0 as c000,
   1 as c001,
