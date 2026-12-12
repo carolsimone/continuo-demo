@@ -11,6 +11,7 @@ import pyarrow.compute as pc
 def run(ctx):
     rows = ctx.read("daily")
 
+    # created_at is a timestamp; its date is the day the row counts in.
     day = pc.cast(rows["created_at"], pa.date32())
     rows = rows.append_column("day", day)
 
