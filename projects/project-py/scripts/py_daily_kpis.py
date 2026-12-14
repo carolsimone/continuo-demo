@@ -15,6 +15,7 @@ def run(ctx):
     day = pc.cast(rows["created_at"], pa.date32())
     rows = rows.append_column("day", day)
 
+    # One row per day: how many transactions it holds and their EUR total.
     grouped = rows.group_by("day").aggregate(
         [("created_at", "count"), ("amount_eur", "sum")]
     )
