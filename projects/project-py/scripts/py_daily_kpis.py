@@ -20,6 +20,7 @@ def run(ctx):
         [("created_at", "count"), ("amount_eur", "sum")]
     )
 
+    # The columns are named as py_daily_kpis' contract declares them.
     return pa.table(
         {
             "day": grouped.column("day"),
