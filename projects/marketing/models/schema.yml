@@ -80,6 +80,15 @@ models:
       - name: spend_eur
         meta: {continuo: {from: MarketingSpend.amount, agg: sum}}
 
+  - name: unbuilt_probe
+    description: "Campaigns per channel. It has an owner and no tag, so no schedule runs it, and production has no table for it until someone runs it by hand: a release that reads it builds it from its code."
+    meta: {continuo: {grain: [channel]}}
+    columns:
+      - name: channel
+        meta: {continuo: {from: MarketingSpend.channel}}
+      - name: campaign_count
+        meta: {continuo: {from: MarketingSpend, agg: count}}
+
   - name: fx_activity_by_channel
     description: "FX activity of users per acquisition channel per month: active and first-time FX users, transactions, volume and fee revenue in EUR (finance's fx_transactions_eur, read cross-project)."
     meta: {continuo: {grain: [channel, month]}}
