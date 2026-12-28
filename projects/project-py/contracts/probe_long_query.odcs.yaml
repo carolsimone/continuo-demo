@@ -1,0 +1,41 @@
+# Fails on purpose: its one read query sleeps for twenty minutes, and its task
+# timeout is one minute, so Kubernetes stops its Job while the query runs (at the
+# timeout plus the 15 minutes a pod may take to start). continuo then lists the
+# query as failed, and its time as warehouse time. While the node runs, its page
+# names the query it waits for.
+# A Python node must name a schedule. This one has the node alone and no cron, so
+# the node runs only when someone starts it. A release check never waits for the
+# sleep: it reads no row of the query.
+apiVersion: v3.2.0
+kind: DataContract
+id: analytics.probe_long_query
+name: probe_long_query
+version: "0"
+description:
+  purpose: Shows what continuo tells of a Python node that is stopped while a query runs.
+team:
+  name: project-py
+customProperties:
+  - {vendor: continuo, property: schedule, value: probe_long_query}
+  - {vendor: continuo, property: criticality, value: SECONDARY}
+  - {vendor: continuo, property: timeoutMinutes, value: 1}
+  - {vendor: continuo, property: script, value: scripts/probe_long_query.py}
+  - vendor: continuo
+    property: readQueries
+    value:
+      slow: select 1 as id, pg_sleep(1200)::text as slept   # text: a table cannot hold the void pg_sleep returns
+schema:
+  - name: probe_long_query
+    physicalType: table
+    customProperties:
+      - {vendor: continuo, property: grain, value: [id]}
+    properties:
+      - name: id
+        physicalType: INTEGER
+        required: true
+        customProperties:
+          - {vendor: continuo, property: local, value: true}
+      - name: slept
+        physicalType: TEXT
+        customProperties:
+          - {vendor: continuo, property: local, value: true}
