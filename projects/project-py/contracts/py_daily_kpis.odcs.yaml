@@ -16,7 +16,7 @@ customProperties:
   - vendor: continuo
     property: readQueries
     value:
-      daily: select created_at, amount_euro from analytics.daily_transactions
+      daily: select created_at, amount_eur from analytics.daily_transactions
 schema:
   - name: py_daily_kpis
     physicalType: table
