@@ -17,8 +17,9 @@ models:
         description: "Transaction value in EUR. Negative for a card refund."
         tests:
           - not_null
-      - name: fee_amount_eur
+      - name: fee_eur
         description: "Fee on the transaction, in EUR. A card refund returns its purchase's fee."
+        meta: {continuo: {property: Transaction.fee_amount_eur}}
         tests:
           - not_null
       - name: created_at
@@ -26,6 +27,8 @@ models:
         description: "card or fx."
         tests:
           - not_null
+      - name: is_refund
+        meta: {continuo: {local: true}}
 
   - name: revenue_per_user
     description: "One row per user: transaction count, volume and fee revenue over the observation window. Input to finance's ltv_per_user."
