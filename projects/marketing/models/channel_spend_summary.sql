@@ -8,8 +8,8 @@ WITH monthly AS (
         spend_eur,
         impressions,
         clicks,
-        campaigns
-    FROM analytics.marketing_spend_monthly
+        campaign_count
+    FROM {{ ref('marketing_spend_monthly') }}
 
 ),
 
@@ -21,7 +21,7 @@ channels AS (
         MIN(spend_month)     AS first_spend_month,
         MAX(spend_month)     AS last_spend_month,
         SUM(spend_eur)       AS spend_eur,
-        SUM(campaigns)       AS campaign_months,
+        SUM(campaign_count)  AS campaign_months,
         SUM(impressions)     AS impressions,
         SUM(clicks)          AS clicks
     FROM monthly
