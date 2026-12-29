@@ -27,7 +27,7 @@ schema:
         customProperties:
           - {vendor: continuo, property: local, value: true}
       - name: quote
-        physicalType: VARCHAR(3)
+        physicalType: VARCHAR(30000000)
         required: true
         customProperties:
           - {vendor: continuo, property: local, value: true}
