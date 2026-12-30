@@ -144,7 +144,9 @@ models:
       - name: amount
 
   - name: dbt_daily_kpis
-    meta: {continuo: {grain: [day]}}        # copy of project-py's py_daily_kpis
+    meta:
+      memory: 1536Mi        # the memory request and the memory limit of this node's Job
+      continuo: {grain: [day]}        # copy of project-py's py_daily_kpis
     columns:
       - name: day
         meta: {continuo: {period: day, from: Transaction.created_at}}
