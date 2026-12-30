@@ -131,7 +131,7 @@ python3 scripts/image_pins.py check-dbt projects/core
 # guarantee the release: the release runs more checks than this one.
 uv venv --python 3.12 /tmp/dbt
 uv pip install --python /tmp/dbt/bin/python $(python3 scripts/image_pins.py dbt-requirements projects/core)
-uv tool install --python 3.14 "continuo-contracts==0.5.0"
+uv tool install --python 3.14 "continuo-contracts==0.6.0"
 continuo-contracts dbt check projects/core --dbt /tmp/dbt/bin/dbt --ontology ontology/ontology.yaml
 
 # The ontology file: the check every ontology repository runs, the ontology-check job of ci.yml.
