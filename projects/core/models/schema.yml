@@ -143,6 +143,20 @@ models:
       - name: customer
       - name: amount
 
+  - name: orders_per_customer
+    description: "Orders and total amount per customer, a view on project-py's demo_orders_csv. It has no tag, so it has no schedule. Each run of demo_orders_csv replaces the table, and continuo builds this view again in the same run."
+    meta: {continuo: {grain: [customer]}}
+    columns:
+      - name: customer
+        meta: {continuo: {from: Order.customer}}
+        tests:
+          - unique
+          - not_null
+      - name: order_count
+        meta: {continuo: {from: Order, agg: count}}
+      - name: total_amount
+        meta: {continuo: {from: Order.amount, agg: sum}}
+
   - name: dbt_daily_kpis
     meta:
       memory: 1536Mi        # the memory request and the memory limit of this node's Job
