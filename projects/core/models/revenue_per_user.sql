@@ -3,7 +3,7 @@
 WITH users AS (
 
     SELECT
-        user_id::int                                      AS user_id,
+        CAST(user_id AS int)                              AS user_id,
         created_at::timestamp                             AS acquired_at,
         DATE_TRUNC('month', created_at::timestamp)::date  AS acquisition_month
     FROM {{ ref('seed_users') }}
