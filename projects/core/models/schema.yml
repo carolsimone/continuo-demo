@@ -156,6 +156,8 @@ models:
         meta: {continuo: {from: Order, agg: count}}
       - name: total_amount
         meta: {continuo: {from: Order.amount, agg: sum}}
+      - name: largest_amount
+        meta: {continuo: {from: Order.amount, agg: max}}
 
   - name: dbt_daily_kpis
     meta:
