@@ -4,32 +4,41 @@ models:
   - name: marketing_spend_monthly
     description: "Marketing spend rolled up to one row per channel per month. All amounts are EUR."
     meta: {continuo: {grain: [channel, month]}}
+    config:
+      contract:
+        enforced: true
     columns:
       - name: channel
+        data_type: varchar(20)
         description: "Channel the spend went to. Referral spend is the per-signup bounty."
         meta: {continuo: {from: MarketingSpend.channel}}
         tests:
           - not_null
       - name: spend_month
+        data_type: date
         description: "First day of the calendar month the spend falls in."
         meta: {continuo: {period: month, from: MarketingSpend.spend_date}}
         tests:
           - not_null
       - name: spend_eur
+        data_type: decimal(12,2)
         description: "Total spend for the channel that month, in EUR."
         meta: {continuo: {from: MarketingSpend.amount, agg: sum}}
         tests:
           - not_null
       - name: campaign_count
+        data_type: bigint
         description: "Number of campaign-level seed rows rolled into this channel-month."
         meta: {continuo: {from: MarketingSpend, agg: count}}
         tests:
           - not_null
       - name: impressions
+        data_type: decimal(38,0)
         meta: {continuo: {from: MarketingSpend.impressions, agg: sum}}
         tests:
           - not_null
       - name: clicks
+        data_type: decimal(38,0)
         meta: {continuo: {from: MarketingSpend.clicks, agg: sum}}
         tests:
           - not_null
@@ -126,35 +135,50 @@ models:
   - name: channel_spend_summary
     description: "Lifetime spend per channel: months active, spend, campaign-months, impressions and clicks, click-through rate, cost per click, share of total spend and rank."
     meta: {continuo: {grain: [channel]}}
+    config:
+      contract:
+        enforced: true
     columns:
       - name: channel
+        data_type: varchar(20)
         meta: {continuo: {from: MarketingSpend.channel}}
         tests:
           - unique
           - not_null
       - name: active_months
+        data_type: bigint
         meta: {continuo: {local: true}}
       - name: first_spend_month
+        data_type: date
         meta: {continuo: {local: true}}
       - name: last_spend_month
+        data_type: date
         meta: {continuo: {local: true}}
       - name: spend_eur
+        data_type: decimal(38,2)
         meta: {continuo: {from: MarketingSpend.amount, agg: sum}}
         tests:
           - not_null
       - name: campaign_months
+        data_type: decimal(38,0)
         meta: {continuo: {from: MarketingSpend, agg: count}}
       - name: impressions
+        data_type: decimal(38,0)
         meta: {continuo: {from: MarketingSpend.impressions, agg: sum}}
       - name: clicks
+        data_type: decimal(38,0)
         meta: {continuo: {from: MarketingSpend.clicks, agg: sum}}
       - name: click_through_rate
+        data_type: decimal(38,6)
         meta: {continuo: {local: true}}
       - name: cost_per_click_eur
+        data_type: decimal(10,4)
         meta: {continuo: {local: true}}
       - name: share_of_spend
+        data_type: decimal(38,6)
         meta: {continuo: {local: true}}
       - name: spend_rank
+        data_type: bigint
         meta: {continuo: {local: true}}
 
 seeds:
