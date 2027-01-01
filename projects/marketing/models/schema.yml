@@ -25,6 +25,11 @@ models:
         meta: {continuo: {from: MarketingSpend, agg: count}}
         tests:
           - not_null
+      - name: largest_campaign_eur
+        description: "Spend of the channel's largest campaign that month, in EUR."
+        meta: {continuo: {from: MarketingSpend.amount, agg: max}}
+        tests:
+          - not_null
       - name: impressions
         meta: {continuo: {from: MarketingSpend.impressions, agg: sum}}
         tests:
