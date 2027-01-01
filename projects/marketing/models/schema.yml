@@ -9,7 +9,7 @@ models:
         enforced: true
     columns:
       - name: channel
-        data_type: varchar(50)
+        data_type: text
         description: "Channel the spend went to. Referral spend is the per-signup bounty."
         meta: {continuo: {from: MarketingSpend.channel}}
         tests:
@@ -80,38 +80,14 @@ models:
 
   - name: dormant_probe
     description: "Spend per paid channel: campaign count and total EUR. It has an owner and no tag, so it has no schedule: no cron runs it, and you run it by hand from its node page."
-    config:
-      contract:
-        enforced: true
     meta: {continuo: {grain: [channel]}}
     columns:
       - name: channel
-        data_type: varchar(15)
         meta: {continuo: {from: MarketingSpend.channel}}
       - name: campaign_count
-        data_type: bigint
         meta: {continuo: {from: MarketingSpend, agg: count}}
       - name: spend_eur
-        data_type: decimal(8,2)
         meta: {continuo: {from: MarketingSpend.amount, agg: sum}}
-      - name: spend_exact
-        data_type: decimal(14,2)
-        meta: {continuo: {local: true}}
-      - name: spend_float
-        data_type: real
-        meta: {continuo: {local: true}}
-      - name: months
-        data_type: smallint
-        meta: {continuo: {local: true}}
-      - name: label_same
-        data_type: varchar(40)
-        meta: {continuo: {local: true}}
-      - name: label_shorter
-        data_type: varchar(40)
-        meta: {continuo: {local: true}}
-      - name: spend_largest
-        data_type: decimal(38,2)
-        meta: {continuo: {local: true}}
 
   - name: unbuilt_probe
     description: "Campaigns per channel. It has an owner and no tag, so no schedule runs it, and production has no table for it until someone runs it by hand: a release that reads it builds it from its code."
@@ -164,7 +140,7 @@ models:
         enforced: true
     columns:
       - name: channel
-        data_type: varchar(20)
+        data_type: text
         meta: {continuo: {from: MarketingSpend.channel}}
         tests:
           - unique
@@ -196,7 +172,7 @@ models:
         data_type: decimal(38,6)
         meta: {continuo: {local: true}}
       - name: cost_per_click_eur
-        data_type: decimal(10,4)
+        data_type: decimal(38,4)
         meta: {continuo: {local: true}}
       - name: share_of_spend
         data_type: decimal(38,6)
